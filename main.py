@@ -1,4 +1,5 @@
 import os
+import random
 import tkinter as tk
 from tkinter import filedialog, messagebox
 import ttkbootstrap as ttk
@@ -15,6 +16,7 @@ class App(ttk.Window):
         self.player = MusicPlayer()
         self.playlist = [] # List of metadata dicts
         self.current_index = -1
+        self.play_mode = "sequence" # sequence, shuffle
         self.current_lyrics = [] 
         self.dragging_slider = False
         self.duration = 0
@@ -39,7 +41,7 @@ class App(ttk.Window):
         ttk.Button(top_bar, text="Clear List", command=self.clear_playlist, bootstyle="secondary").pack(side=LEFT, padx=5)
         
         # Center: Split View (Playlist | Lyrics)
-        paned = ttk.PanedWindow(main_frame, orient=HORIZONTAL)
+        paned = ttk.Panedwindow(main_frame, orient=HORIZONTAL)
         paned.pack(fill=BOTH, expand=YES, pady=10)
         
         # Left: Playlist
@@ -100,6 +102,9 @@ class App(ttk.Window):
         center_btn = ttk.Frame(btn_frame)
         center_btn.pack(side=TOP, anchor=CENTER)
         
+        self.mode_btn = ttk.Button(center_btn, text="Seq", command=self.toggle_mode, bootstyle="info-outline", width=6)
+        self.mode_btn.pack(side=LEFT, padx=10)
+
         ttk.Button(center_btn, text="Prev", command=self.prev_song, bootstyle="link").pack(side=LEFT, padx=10)
         self.play_btn = ttk.Button(center_btn, text="Play", command=self.toggle_play, bootstyle="success-outline", width=10)
         self.play_btn.pack(side=LEFT, padx=10)
@@ -208,15 +213,34 @@ class App(ttk.Window):
     def update_play_btn_text(self, text):
         self.play_btn.config(text=text)
 
+    def toggle_mode(self):
+        if self.play_mode == "sequence":
+            self.play_mode = "shuffle"
+            self.mode_btn.config(text="Rand")
+        else:
+            self.play_mode = "sequence"
+            self.mode_btn.config(text="Seq")
+
     def prev_song(self):
         if self.current_index > 0:
             self.play_index(self.current_index - 1)
 
     def next_song(self):
-        if self.current_index < len(self.playlist) - 1:
-            self.play_index(self.current_index + 1)
-        elif self.playlist: # Loop to start
-            self.play_index(0)
+        if not self.playlist:
+            return
+
+        if self.play_mode == "shuffle" and len(self.playlist) > 1:
+            # Pick random index distinct from current if possible
+            new_index = self.current_index
+            while new_index == self.current_index:
+                new_index = random.randint(0, len(self.playlist) - 1)
+            self.play_index(new_index)
+        else:
+            # Sequential (Loop)
+            if self.current_index < len(self.playlist) - 1:
+                self.play_index(self.current_index + 1)
+            elif self.playlist: # Loop to start
+                self.play_index(0)
 
     def on_volume_change(self, val):
         self.player.set_volume(float(val))
@@ -242,6 +266,17 @@ class App(ttk.Window):
             
             # Update lyrics
             self.sync_lyrics(cur_time)
+            
+        elif not self.player.paused and self.current_index != -1 and self.playlist:
+            # Check if song finished naturally
+            # Note: is_busy() is False when music stops.
+            # We assume if it's not busy, not paused, and we have a current song, it finished.
+            # But we must ensure it's not just "stopped" by user.
+            # User stop calls player.stop() which sets paused=False.
+            # However, user stop resets current_index to -1 in clear_playlist.
+            # If we just hit Stop button (not implemented yet, only Pause), we might need a flag.
+            # But here we only have Pause/Play. So if it's not busy and not paused, it's finished.
+            self.next_song()
         
         self.after(100, self.update_timer)
 
