@@ -1,5 +1,6 @@
 import os
 import random
+import json
 import tkinter as tk
 from tkinter import filedialog, messagebox
 import ttkbootstrap as ttk
@@ -25,6 +26,9 @@ class App(ttk.Window):
         # UI Setup
         self.create_widgets()
         
+        # Load Config and Files
+        self.load_config()
+        
         # Start update loop
         self.update_timer()
 
@@ -40,6 +44,43 @@ class App(ttk.Window):
         ttk.Button(top_bar, text="Add Folder", command=self.add_folder, bootstyle="primary").pack(side=LEFT, padx=5)
         ttk.Button(top_bar, text="Clear List", command=self.clear_playlist, bootstyle="secondary").pack(side=LEFT, padx=5)
         
+        # Bottom: Player Controls
+        control_frame = ttk.Frame(main_frame, padding=10)
+        control_frame.pack(fill=X, side=BOTTOM)
+        
+        # Progress Bar / Slider
+        self.time_label = ttk.Label(control_frame, text="00:00 / 00:00", width=15)
+        self.time_label.pack(side=TOP, anchor=E)
+        
+        self.progress_var = tk.DoubleVar()
+        self.progress_scale = ttk.Scale(control_frame, variable=self.progress_var, from_=0, to=100, command=self.on_seek_start)
+        self.progress_scale.pack(fill=X, pady=5)
+        # Bind release to perform seek
+        self.progress_scale.bind("<ButtonRelease-1>", self.on_seek_end)
+        
+        # Buttons
+        btn_frame = ttk.Frame(control_frame)
+        btn_frame.pack(fill=X, pady=5)
+        
+        # Center buttons
+        center_btn = ttk.Frame(btn_frame)
+        center_btn.pack(side=TOP, anchor=CENTER)
+        
+        self.mode_btn = ttk.Button(center_btn, text="Seq", command=self.toggle_mode, bootstyle="info-outline", width=6)
+        self.mode_btn.pack(side=LEFT, padx=10)
+
+        ttk.Button(center_btn, text="Prev", command=self.prev_song, bootstyle="link").pack(side=LEFT, padx=10)
+        self.play_btn = ttk.Button(center_btn, text="Play", command=self.toggle_play, bootstyle="success-outline", width=10)
+        self.play_btn.pack(side=LEFT, padx=10)
+        ttk.Button(center_btn, text="Next", command=self.next_song, bootstyle="link").pack(side=LEFT, padx=10)
+        
+        # Volume
+        vol_frame = ttk.Frame(btn_frame)
+        vol_frame.pack(side=RIGHT)
+        ttk.Label(vol_frame, text="Vol").pack(side=LEFT)
+        self.vol_scale = ttk.Scale(vol_frame, from_=0, to=1, value=0.5, length=100, command=self.on_volume_change)
+        self.vol_scale.pack(side=LEFT, padx=5)
+
         # Center: Split View (Playlist | Lyrics)
         paned = ttk.Panedwindow(main_frame, orient=HORIZONTAL)
         paned.pack(fill=BOTH, expand=YES, pady=10)
@@ -80,48 +121,45 @@ class App(ttk.Window):
         self.lyrics_text.tag_configure("center", justify='center')
         self.lyrics_text.tag_configure("highlight", foreground="#fff", font=("Segoe UI", 16, "bold"))
         
-        # Bottom: Player Controls
-        control_frame = ttk.Frame(main_frame, padding=10)
-        control_frame.pack(fill=X, side=BOTTOM)
-        
-        # Progress Bar / Slider
-        self.time_label = ttk.Label(control_frame, text="00:00 / 00:00", width=15)
-        self.time_label.pack(side=TOP, anchor=E)
-        
-        self.progress_var = tk.DoubleVar()
-        self.progress_scale = ttk.Scale(control_frame, variable=self.progress_var, from_=0, to=100, command=self.on_seek_start)
-        self.progress_scale.pack(fill=X, pady=5)
-        # Bind release to perform seek
-        self.progress_scale.bind("<ButtonRelease-1>", self.on_seek_end)
-        
-        # Buttons
-        btn_frame = ttk.Frame(control_frame)
-        btn_frame.pack(fill=X, pady=5)
-        
-        # Center buttons
-        center_btn = ttk.Frame(btn_frame)
-        center_btn.pack(side=TOP, anchor=CENTER)
-        
-        self.mode_btn = ttk.Button(center_btn, text="Seq", command=self.toggle_mode, bootstyle="info-outline", width=6)
-        self.mode_btn.pack(side=LEFT, padx=10)
+        # Bottom: Player Controls - Moved to top of this function to ensure correct packing order
+        # control_frame = ttk.Frame(main_frame, padding=10)
+        # control_frame.pack(fill=X, side=BOTTOM)
+        # ... (rest of control code was moved)
 
-        ttk.Button(center_btn, text="Prev", command=self.prev_song, bootstyle="link").pack(side=LEFT, padx=10)
-        self.play_btn = ttk.Button(center_btn, text="Play", command=self.toggle_play, bootstyle="success-outline", width=10)
-        self.play_btn.pack(side=LEFT, padx=10)
-        ttk.Button(center_btn, text="Next", command=self.next_song, bootstyle="link").pack(side=LEFT, padx=10)
-        
-        # Volume
-        vol_frame = ttk.Frame(btn_frame)
-        vol_frame.pack(side=RIGHT)
-        ttk.Label(vol_frame, text="Vol").pack(side=LEFT)
-        self.vol_scale = ttk.Scale(vol_frame, from_=0, to=1, value=0.5, length=100, command=self.on_volume_change)
-        self.vol_scale.pack(side=LEFT, padx=5)
+    def load_config(self):
+        self.library_folders = []
+        try:
+            if os.path.exists("config.json"):
+                with open("config.json", "r", encoding="utf-8") as f:
+                    config = json.load(f)
+                    self.library_folders = config.get("folders", [])
+                    
+                # Auto-load saved folders
+                for folder in self.library_folders:
+                    if os.path.exists(folder):
+                        self.scan_folder(folder, save=False)
+        except Exception as e:
+            print(f"Error loading config: {e}")
+
+    def save_config(self):
+        try:
+            config = {"folders": self.library_folders}
+            with open("config.json", "w", encoding="utf-8") as f:
+                json.dump(config, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            print(f"Error saving config: {e}")
 
     def add_folder(self):
         folder = filedialog.askdirectory()
         if not folder:
             return
-            
+        self.scan_folder(folder)
+
+    def scan_folder(self, folder, save=True):
+        # Check if already added to avoid duplicates if user re-adds
+        # But we might want to rescan for new files. 
+        # For now, we allow rescan.
+        
         # Scan files
         audio_exts = ('.mp3', '.flac', '.ogg', '.wav')
         files = []
@@ -131,17 +169,28 @@ class App(ttk.Window):
                     files.append(os.path.join(root, f))
         
         if not files:
-            messagebox.showinfo("Info", "No audio files found.")
+            # Only show message if user manually added it
+            if save:
+                messagebox.showinfo("Info", "No audio files found.")
             return
             
         # Process metadata
         for f in files:
+            # Check if file path is already in playlist to avoid exact duplicates
+            if any(p['path'] == f for p in self.playlist):
+                continue
+                
             meta = extract_metadata(f)
             meta["path"] = f
             self.playlist.append(meta)
             # Add to treeview
             dur_str = self.format_time(meta["duration"])
             self.tree.insert("", END, values=(meta["title"], meta["artist"], dur_str))
+
+        if save:
+            if folder not in self.library_folders:
+                self.library_folders.append(folder)
+                self.save_config()
 
     def format_time(self, seconds):
         if not seconds: return "00:00"
@@ -321,6 +370,10 @@ class App(ttk.Window):
         self.current_lyrics = []
         self.display_lyrics()
         self.info_label.config(text="No Song Playing")
+        
+        # Clear Saved Folders
+        self.library_folders = []
+        self.save_config()
 
 if __name__ == "__main__":
     app = App()
