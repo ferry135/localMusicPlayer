@@ -31,6 +31,12 @@ class App(ttk.Window):
         
         # Start update loop
         self.update_timer()
+        
+        # Restore State
+        self.restore_state()
+        
+        # Bind Close Event
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
 
     def create_widgets(self):
         # Main Layout
@@ -89,14 +95,16 @@ class App(ttk.Window):
         playlist_frame = ttk.Labelframe(paned, text="播放列表", padding=5)
         paned.add(playlist_frame, weight=1)
         
-        columns = ("title", "artist", "duration")
+        columns = ("title", "artist", "duration", "embedded_lyrics")
         self.tree = ttk.Treeview(playlist_frame, columns=columns, show="headings", selectmode="browse")
         self.tree.heading("title", text="标题")
         self.tree.heading("artist", text="歌手")
         self.tree.heading("duration", text="时长")
+        self.tree.heading("embedded_lyrics", text="内嵌歌词")
         self.tree.column("title", width=200)
         self.tree.column("artist", width=100)
         self.tree.column("duration", width=60, anchor=CENTER)
+        self.tree.column("embedded_lyrics", width=60, anchor=CENTER)
         
         # Scrollbar for playlist
         scrollbar = ttk.Scrollbar(playlist_frame, orient=VERTICAL, command=self.tree.yview)
@@ -143,11 +151,65 @@ class App(ttk.Window):
 
     def save_config(self):
         try:
-            config = {"folders": self.library_folders}
+            config = {
+                "folders": self.library_folders,
+                "play_mode": self.play_mode,
+                "volume": self.player.volume
+            }
+            
+            # Save current playback state
+            if self.current_index != -1 and self.current_index < len(self.playlist):
+                config["last_played_path"] = self.playlist[self.current_index]["path"]
+                config["last_progress"] = self.player.get_current_time()
+            
             with open("config.json", "w", encoding="utf-8") as f:
                 json.dump(config, f, ensure_ascii=False, indent=2)
         except Exception as e:
             print(f"Error saving config: {e}")
+            
+    def restore_state(self):
+        try:
+            if os.path.exists("config.json"):
+                with open("config.json", "r", encoding="utf-8") as f:
+                    config = json.load(f)
+                    
+                # Restore Play Mode
+                mode = config.get("play_mode", "sequence")
+                if mode == "shuffle":
+                    self.toggle_mode()
+                
+                # Restore Volume
+                vol = config.get("volume", 0.5)
+                self.vol_scale.set(vol)
+                self.player.set_volume(vol)
+                
+                # Restore Last Played Song
+                last_path = config.get("last_played_path")
+                last_progress = config.get("last_progress", 0)
+                
+                if last_path:
+                    # Find index
+                    for i, item in enumerate(self.playlist):
+                        if item["path"] == last_path:
+                            self.play_index(i)
+                            # Pause immediately to not startle user? 
+                            # User asked "restore to song", usually implies ready to play or paused.
+                            # Let's keep it paused by default or seek and pause.
+                            # play_index() starts playing. We should pause and seek.
+                            self.player.pause()
+                            self.update_play_btn_text("播放")
+                            self.player.seek(last_progress)
+                            # Update slider manually since timer might overwrite or lag
+                            self.progress_var.set(last_progress)
+                            self.time_label.config(text=f"{self.format_time(last_progress)} / {self.format_time(self.duration)}")
+                            break
+                            
+        except Exception as e:
+            print(f"Error restoring state: {e}")
+
+    def on_close(self):
+        self.save_config()
+        self.destroy()
 
     def add_folder(self):
         folder = filedialog.askdirectory()
@@ -185,7 +247,8 @@ class App(ttk.Window):
             self.playlist.append(meta)
             # Add to treeview
             dur_str = self.format_time(meta["duration"])
-            self.tree.insert("", END, values=(meta["title"], meta["artist"], dur_str))
+            lyrics_status = "有" if meta.get("has_embedded_lyrics") else "无"
+            self.tree.insert("", END, values=(meta["title"], meta["artist"], dur_str, lyrics_status))
 
         if save:
             if folder not in self.library_folders:

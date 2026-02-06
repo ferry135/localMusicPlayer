@@ -47,7 +47,8 @@ def extract_metadata(file_path):
         "title": os.path.basename(file_path),
         "artist": "Unknown Artist",
         "duration": 0,
-        "lyrics": []
+        "lyrics": [],
+        "has_embedded_lyrics": False
     }
     
     try:
@@ -88,13 +89,16 @@ def extract_metadata(file_path):
                 for key in audio.tags.keys():
                     if key.startswith("USLT"):
                         raw_lyrics = audio.tags[key].text
+                        metadata["has_embedded_lyrics"] = True
                         break
             elif isinstance(audio, FLAC) and audio.tags:
                 # Vorbis LYRICS tag
                 if 'LYRICS' in audio.tags:
                     raw_lyrics = audio.tags['LYRICS'][0]
+                    metadata["has_embedded_lyrics"] = True
                 elif 'lyrics' in audio.tags:
                     raw_lyrics = audio.tags['lyrics'][0]
+                    metadata["has_embedded_lyrics"] = True
             
             # 2. Check external .lrc file if no embedded lyrics found
             if not raw_lyrics:
