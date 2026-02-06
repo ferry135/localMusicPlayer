@@ -11,7 +11,7 @@ from utils import extract_metadata
 class App(ttk.Window):
     def __init__(self):
         super().__init__(themename="darkly")
-        self.title("Local Music Player")
+        self.title("本地音乐播放器")
         self.geometry("900x600")
         
         self.player = MusicPlayer()
@@ -41,8 +41,8 @@ class App(ttk.Window):
         top_bar = ttk.Frame(main_frame)
         top_bar.pack(fill=X, pady=5)
         
-        ttk.Button(top_bar, text="Add Folder", command=self.add_folder, bootstyle="primary").pack(side=LEFT, padx=5)
-        ttk.Button(top_bar, text="Clear List", command=self.clear_playlist, bootstyle="secondary").pack(side=LEFT, padx=5)
+        ttk.Button(top_bar, text="添加文件夹", command=self.add_folder, bootstyle="primary").pack(side=LEFT, padx=5)
+        ttk.Button(top_bar, text="清空列表", command=self.clear_playlist, bootstyle="secondary").pack(side=LEFT, padx=5)
         
         # Bottom: Player Controls
         control_frame = ttk.Frame(main_frame, padding=10)
@@ -66,18 +66,18 @@ class App(ttk.Window):
         center_btn = ttk.Frame(btn_frame)
         center_btn.pack(side=TOP, anchor=CENTER)
         
-        self.mode_btn = ttk.Button(center_btn, text="Seq", command=self.toggle_mode, bootstyle="info-outline", width=6)
+        self.mode_btn = ttk.Button(center_btn, text="顺序", command=self.toggle_mode, bootstyle="info-outline", width=6)
         self.mode_btn.pack(side=LEFT, padx=10)
 
-        ttk.Button(center_btn, text="Prev", command=self.prev_song, bootstyle="link").pack(side=LEFT, padx=10)
-        self.play_btn = ttk.Button(center_btn, text="Play", command=self.toggle_play, bootstyle="success-outline", width=10)
+        ttk.Button(center_btn, text="上一首", command=self.prev_song, bootstyle="link").pack(side=LEFT, padx=10)
+        self.play_btn = ttk.Button(center_btn, text="播放", command=self.toggle_play, bootstyle="success-outline", width=10)
         self.play_btn.pack(side=LEFT, padx=10)
-        ttk.Button(center_btn, text="Next", command=self.next_song, bootstyle="link").pack(side=LEFT, padx=10)
+        ttk.Button(center_btn, text="下一首", command=self.next_song, bootstyle="link").pack(side=LEFT, padx=10)
         
         # Volume
         vol_frame = ttk.Frame(btn_frame)
         vol_frame.pack(side=RIGHT)
-        ttk.Label(vol_frame, text="Vol").pack(side=LEFT)
+        ttk.Label(vol_frame, text="音量").pack(side=LEFT)
         self.vol_scale = ttk.Scale(vol_frame, from_=0, to=1, value=0.5, length=100, command=self.on_volume_change)
         self.vol_scale.pack(side=LEFT, padx=5)
 
@@ -86,14 +86,14 @@ class App(ttk.Window):
         paned.pack(fill=BOTH, expand=YES, pady=10)
         
         # Left: Playlist
-        playlist_frame = ttk.Labelframe(paned, text="Playlist", padding=5)
+        playlist_frame = ttk.Labelframe(paned, text="播放列表", padding=5)
         paned.add(playlist_frame, weight=1)
         
         columns = ("title", "artist", "duration")
         self.tree = ttk.Treeview(playlist_frame, columns=columns, show="headings", selectmode="browse")
-        self.tree.heading("title", text="Title")
-        self.tree.heading("artist", text="Artist")
-        self.tree.heading("duration", text="Duration")
+        self.tree.heading("title", text="标题")
+        self.tree.heading("artist", text="歌手")
+        self.tree.heading("duration", text="时长")
         self.tree.column("title", width=200)
         self.tree.column("artist", width=100)
         self.tree.column("duration", width=60, anchor=CENTER)
@@ -108,11 +108,11 @@ class App(ttk.Window):
         self.tree.bind("<Double-1>", self.on_double_click)
         
         # Right: Lyrics
-        lyrics_frame = ttk.Labelframe(paned, text="Lyrics", padding=10)
+        lyrics_frame = ttk.Labelframe(paned, text="歌词", padding=10)
         paned.add(lyrics_frame, weight=2)
         
         # Current Song Info
-        self.info_label = ttk.Label(lyrics_frame, text="No Song Playing", font=("Helvetica", 16, "bold"), anchor="center")
+        self.info_label = ttk.Label(lyrics_frame, text="暂无播放", font=("Helvetica", 16, "bold"), anchor="center")
         self.info_label.pack(fill=X, pady=(0, 10))
         
         # Lyrics Text
@@ -171,7 +171,7 @@ class App(ttk.Window):
         if not files:
             # Only show message if user manually added it
             if save:
-                messagebox.showinfo("Info", "No audio files found.")
+                messagebox.showinfo("提示", "未找到音频文件。")
             return
             
         # Process metadata
@@ -212,7 +212,7 @@ class App(ttk.Window):
             # Load and Play
             if self.player.load(meta["path"]):
                 self.player.play()
-                self.update_play_btn_text("Pause")
+                self.update_play_btn_text("暂停")
                 self.info_label.config(text=f"{meta['title']} - {meta['artist']}")
                 self.duration = meta["duration"]
                 self.progress_scale.configure(to=self.duration)
@@ -222,14 +222,14 @@ class App(ttk.Window):
                 self.last_highlight_index = -1
                 self.display_lyrics()
             else:
-                messagebox.showerror("Error", "Failed to play file.")
+                messagebox.showerror("错误", "播放文件失败。")
 
     def display_lyrics(self):
         self.lyrics_text.config(state="normal")
         self.lyrics_text.delete("1.0", END)
         
         if not self.current_lyrics:
-            self.lyrics_text.insert(END, "\n\n\nNo lyrics available.", "center")
+            self.lyrics_text.insert(END, "\n\n\n暂无歌词。", "center")
         else:
             # Insert lyrics with line tracking
             # We pad top and bottom to make centering easier
@@ -250,10 +250,10 @@ class App(ttk.Window):
 
         if self.player.paused:
             self.player.unpause()
-            self.update_play_btn_text("Pause")
+            self.update_play_btn_text("暂停")
         elif self.player.is_busy():
             self.player.pause()
-            self.update_play_btn_text("Play")
+            self.update_play_btn_text("播放")
         else:
             # Stopped or initial
             if self.current_index != -1:
@@ -265,10 +265,10 @@ class App(ttk.Window):
     def toggle_mode(self):
         if self.play_mode == "sequence":
             self.play_mode = "shuffle"
-            self.mode_btn.config(text="Rand")
+            self.mode_btn.config(text="随机")
         else:
             self.play_mode = "sequence"
-            self.mode_btn.config(text="Seq")
+            self.mode_btn.config(text="顺序")
 
     def prev_song(self):
         if self.current_index > 0:
@@ -369,7 +369,7 @@ class App(ttk.Window):
         self.current_index = -1
         self.current_lyrics = []
         self.display_lyrics()
-        self.info_label.config(text="No Song Playing")
+        self.info_label.config(text="暂无播放")
         
         # Clear Saved Folders
         self.library_folders = []
