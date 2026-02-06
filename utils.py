@@ -88,17 +88,23 @@ def extract_metadata(file_path):
                 # ID3 USLT frames
                 for key in audio.tags.keys():
                     if key.startswith("USLT"):
-                        raw_lyrics = audio.tags[key].text
-                        metadata["has_embedded_lyrics"] = True
+                        text = audio.tags[key].text
+                        if text and text.strip(): # Check if not empty
+                            raw_lyrics = text
+                            metadata["has_embedded_lyrics"] = True
                         break
             elif isinstance(audio, FLAC) and audio.tags:
                 # Vorbis LYRICS tag
                 if 'LYRICS' in audio.tags:
-                    raw_lyrics = audio.tags['LYRICS'][0]
-                    metadata["has_embedded_lyrics"] = True
+                    text = audio.tags['LYRICS'][0]
+                    if text and text.strip():
+                        raw_lyrics = text
+                        metadata["has_embedded_lyrics"] = True
                 elif 'lyrics' in audio.tags:
-                    raw_lyrics = audio.tags['lyrics'][0]
-                    metadata["has_embedded_lyrics"] = True
+                    text = audio.tags['lyrics'][0]
+                    if text and text.strip():
+                        raw_lyrics = text
+                        metadata["has_embedded_lyrics"] = True
             
             # 2. Check external .lrc file if no embedded lyrics found
             if not raw_lyrics:

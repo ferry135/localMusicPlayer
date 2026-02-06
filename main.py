@@ -50,6 +50,20 @@ class App(ttk.Window):
         ttk.Button(top_bar, text="添加文件夹", command=self.add_folder, bootstyle="primary").pack(side=LEFT, padx=5)
         ttk.Button(top_bar, text="清空列表", command=self.clear_playlist, bootstyle="secondary").pack(side=LEFT, padx=5)
         
+        # Search & Filter Area
+        search_frame = ttk.Frame(top_bar)
+        search_frame.pack(side=RIGHT, padx=5)
+        
+        self.search_var = tk.StringVar()
+        self.search_var.trace("w", self.on_search_change)
+        ttk.Entry(search_frame, textvariable=self.search_var, width=20).pack(side=LEFT, padx=5)
+        ttk.Label(search_frame, text="搜索:").pack(side=LEFT)
+        
+        self.filter_no_lyrics_var = tk.BooleanVar()
+        ttk.Checkbutton(search_frame, text="仅无内嵌歌词", variable=self.filter_no_lyrics_var, command=self.refresh_playlist_view, bootstyle="round-toggle").pack(side=LEFT, padx=10)
+        
+        ttk.Button(search_frame, text="定位当前", command=self.locate_current_song, bootstyle="info-outline").pack(side=LEFT, padx=5)
+        
         # Bottom: Player Controls
         control_frame = ttk.Frame(main_frame, padding=10)
         control_frame.pack(fill=X, side=BOTTOM)
@@ -133,6 +147,62 @@ class App(ttk.Window):
         # control_frame = ttk.Frame(main_frame, padding=10)
         # control_frame.pack(fill=X, side=BOTTOM)
         # ... (rest of control code was moved)
+
+    def on_search_change(self, *args):
+        self.refresh_playlist_view()
+
+    def refresh_playlist_view(self):
+        # Clear current view
+        self.tree.delete(*self.tree.get_children())
+        
+        search_text = self.search_var.get().lower()
+        filter_no_lyrics = self.filter_no_lyrics_var.get()
+        
+        for item in self.playlist:
+            # Filter Logic
+            if filter_no_lyrics and item.get("has_embedded_lyrics", False):
+                continue
+                
+            if search_text:
+                # Search in title or artist
+                title = item.get("title", "").lower()
+                artist = item.get("artist", "").lower()
+                if search_text not in title and search_text not in artist:
+                    continue
+            
+            # Add to treeview
+            dur_str = self.format_time(item["duration"])
+            lyrics_status = "有" if item.get("has_embedded_lyrics") else "无"
+            
+            # We need to track the original index or handle playback mapping differently if we filter.
+            # Current implementation uses index directly from playlist list.
+            # But treeview is now filtered.
+            # So double click on treeview needs to find the real index in self.playlist.
+            # We can store the real index in the item tags or values (hidden) or lookup by path.
+            # Let's add path as a hidden value or just lookup.
+            # Treeview values: (title, artist, duration, embedded_lyrics, path) -> path is hidden column?
+            # Or just lookup by path since path is unique enough.
+            
+            # Let's add path to values but not show it in columns.
+            # Treeview columns defined are: title, artist, duration, embedded_lyrics
+            # We can insert more values than columns, they just won't be shown if column not defined?
+            # No, standard tkinter treeview shows extra values? No.
+            # Best way: Use iid as index or path.
+            # Let's use playlist index as iid.
+            
+            # Find original index
+            original_index = self.playlist.index(item)
+            self.tree.insert("", END, iid=str(original_index), values=(item["title"], item["artist"], dur_str, lyrics_status))
+
+    def locate_current_song(self):
+        if self.current_index != -1:
+            iid = str(self.current_index)
+            if self.tree.exists(iid):
+                self.tree.selection_set(iid)
+                self.tree.see(iid)
+            else:
+                # It might be hidden by filter
+                messagebox.showinfo("提示", "当前歌曲在过滤视图中不可见。")
 
     def load_config(self):
         self.library_folders = []
@@ -237,6 +307,7 @@ class App(ttk.Window):
             return
             
         # Process metadata
+        new_items = []
         for f in files:
             # Check if file path is already in playlist to avoid exact duplicates
             if any(p['path'] == f for p in self.playlist):
@@ -245,15 +316,15 @@ class App(ttk.Window):
             meta = extract_metadata(f)
             meta["path"] = f
             self.playlist.append(meta)
-            # Add to treeview
-            dur_str = self.format_time(meta["duration"])
-            lyrics_status = "有" if meta.get("has_embedded_lyrics") else "无"
-            self.tree.insert("", END, values=(meta["title"], meta["artist"], dur_str, lyrics_status))
+            new_items.append(meta)
 
         if save:
             if folder not in self.library_folders:
                 self.library_folders.append(folder)
                 self.save_config()
+        
+        # Refresh view to show new items (and respect filters)
+        self.refresh_playlist_view()
 
     def format_time(self, seconds):
         if not seconds: return "00:00"
@@ -264,8 +335,13 @@ class App(ttk.Window):
     def on_double_click(self, event):
         item = self.tree.selection()
         if item:
-            index = self.tree.index(item[0])
-            self.play_index(index)
+            # We used iid as the original index in playlist
+            index_str = item[0] 
+            try:
+                index = int(index_str)
+                self.play_index(index)
+            except ValueError:
+                pass
 
     def play_index(self, index):
         if 0 <= index < len(self.playlist):
