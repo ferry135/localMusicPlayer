@@ -262,13 +262,12 @@ class App(ttk.Window):
                     for i, item in enumerate(self.playlist):
                         if item["path"] == last_path:
                             self.play_index(i)
-                            # Pause immediately to not startle user? 
-                            # User asked "restore to song", usually implies ready to play or paused.
-                            # Let's keep it paused by default or seek and pause.
+                            # Pause immediately to not startle user
                             # play_index() starts playing. We should pause and seek.
+                            self.player.seek(last_progress)
                             self.player.pause()
                             self.update_play_btn_text("播放")
-                            self.player.seek(last_progress)
+                            
                             # Update slider manually since timer might overwrite or lag
                             self.progress_var.set(last_progress)
                             self.time_label.config(text=f"{self.format_time(last_progress)} / {self.format_time(self.duration)}")
